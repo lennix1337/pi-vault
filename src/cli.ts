@@ -68,9 +68,11 @@ async function add(args: readonly string[], io: { readonly out: (line: string) =
 
 async function link(args: readonly string[], io: { readonly out: (line: string) => void }): Promise<number> {
   const name = nameArgument(args);
-  const [, source, locator, replace, ...extra] = args;
+  const options = args.slice(1);
+  const replace = options[0] === '--replace' || options[2] === '--replace';
+  const [source, locator] = options[0] === '--replace' ? options.slice(1) : options;
   let ref: SourceRef;
-  if (extra.length > 0 || (replace !== undefined && replace !== '--replace') || !locator) {
+  if (options.length !== (replace ? 3 : 2) || !locator) {
     throw new Error('usage: vault link NAME (--env VARIABLE|--systemd ID) [--replace]');
   }
   if (source === '--env' && /^[A-Za-z_][A-Za-z0-9_]{0,255}$/.test(locator)) ref = { source: 'env', variable: locator };
@@ -78,7 +80,7 @@ async function link(args: readonly string[], io: { readonly out: (line: string) 
   else throw new Error('usage: vault link NAME (--env VARIABLE|--systemd ID) [--replace]');
   const dir = vaultDirectory();
   const loaded = await loadVault(dir);
-  if (loaded.file.secrets[name] && !args.includes('--replace')) throw new Error(`${name} already exists; pass --replace to overwrite it`);
+  if (loaded.file.secrets[name] && !replace) throw new Error(`${name} already exists; pass --replace to overwrite it`);
   await saveVault(dir, withSecret(loaded.file, name, ref));
   io.out(ref.source === 'env' ? `${name} linked to the environment variable ${ref.variable}.` : `${name} linked to a systemd credential.`);
   return 0;

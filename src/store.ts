@@ -18,7 +18,7 @@ export interface VaultFile {
 }
 
 export const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
-export const SYSTEMD_CREDENTIAL = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
+export const SYSTEMD_CREDENTIAL = /^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,127}$/;
 const ENV_VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,255}$/;
 const MAX_BLOB_HEX = 64 * 1024;
 const CREDMAN_TARGET = /^[\x21-\x7e]{1,256}$/;

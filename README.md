@@ -59,13 +59,13 @@ npm run vault -- remove NAME      # forgets NAME (deletes a Credential Manager e
 
 ## Linux services: link a managed credential
 
-Provision a service-specific credential through your secret manager and systemd `LoadCredentialEncrypted=`. Use a dedicated service account, and do not expose that account to unrelated shell sessions. The service configuration and `vault.json` contain identifiers, not the value. This integration does not fetch, export or copy production credentials.
+Provision a service-specific credential through your secret manager and systemd `LoadCredentialEncrypted=`. Use a user service under a dedicated account with no unrelated shell sessions. The service configuration and `vault.json` contain identifiers, not the value. This integration does not fetch, export or copy production credentials.
 
 ```
 npm run vault -- link IMAGE_API_KEY --systemd image_api_key
 ```
 
-Register the reference in the same vault directory used by the service. `vault check IMAGE_API_KEY` reports readiness when run inside the provisioned service context. The vault accepts a private regular file of up to 4096 bytes with UTF-8 text and no NUL bytes. Store the exact value without a trailing newline. Restart the service after rotation so systemd and Pi read the new value.
+Register the reference in the same vault directory used by the service. `vault check IMAGE_API_KEY` reports readiness when run inside the provisioned service context. The vault accepts a private regular file of up to 4096 bytes with UTF-8 text and no NUL bytes. It fails closed on group permission bits, including ACL masks used by some system services. It accepts IDs of up to 128 ASCII characters: letters, digits, `_`, `.`, `+` and `-`, starting with a letter, digit or `_`. Store the exact value without a trailing newline. Restart the service after rotation so systemd and Pi read the new value.
 
 A command running as the service account can read its credential files directly; this is not isolation from arbitrary shell execution as that account. Keep production credentials out of a general-purpose agent service. Use a scoped test credential or a separate service that exposes only the approved operation.
 

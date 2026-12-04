@@ -13,7 +13,6 @@ export async function readSystemdCredential(directory: string | undefined, id: s
   if (!isAbsolute(directory) || !SYSTEMD_CREDENTIAL.test(id)) return { code: 'unavailable' };
 
   try {
-    // O_NONBLOCK avoids waiting on a FIFO before fstat can reject it.
     const file = await open(join(directory, id), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const info = await file.stat();

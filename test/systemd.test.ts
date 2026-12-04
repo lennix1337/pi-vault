@@ -24,13 +24,13 @@ test('a systemd credential is injected by name and masked; unsafe entries are re
   const dir = await mkdtemp(join(tmpdir(), 'pi-vault-systemd-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const value = ['TEST', 'CREDENTIAL', '001'].join('-');
-  await writeFile(join(dir, 'image_key'), value, { mode: 0o400 });
+  await writeFile(join(dir, 'image+key'), value, { mode: 0o400 });
   await writeFile(join(dir, 'oversized'), Buffer.alloc(4097, 65), { mode: 0o400 });
   await writeFile(join(dir, 'shared'), value, { mode: 0o644 });
   await writeFile(join(dir, 'binary'), `${value}\0`, { mode: 0o400 });
-  await symlink(join(dir, 'image_key'), join(dir, 'alias'));
+  await symlink(join(dir, 'image+key'), join(dir, 'alias'));
   const env = { CREDENTIALS_DIRECTORY: dir };
-  const state = await resolveState(reference('image_key'), env);
+  const state = await resolveState(reference('image+key'), env);
   assert.deepEqual(state.entries, [{ name: 'IMAGE_KEY', source: 'systemd' }]);
   const report = await runVault({ command: 'printf %s "{{secret:IMAGE_KEY}}"' }, { cwd: dir, state });
   assert.equal(report.status, 'ok');
