@@ -10,16 +10,17 @@ function tempDir(): string {
   return mkdtempSync(join(tmpdir(), 'pi-vault-store-'));
 }
 
-test('the vault file accepts exactly the three reference kinds and nothing else', () => {
+test('the vault file accepts exactly the four reference kinds and nothing else', () => {
   const ok = parseVaultFile(JSON.stringify({
     version: 1,
     secrets: {
       STRIPE_KEY: { source: 'dpapi', blob: '0100000000ab' },
       GITHUB_TOKEN: { source: 'credman', target: 'pi-vault:GITHUB_TOKEN' },
       LEGACY: { source: 'env', variable: 'LEGACY_TOKEN' },
+      MANAGED: { source: 'systemd', credential: 'managed-token' },
     },
   }));
-  assert.deepEqual(Object.keys(ok.secrets).sort(), ['GITHUB_TOKEN', 'LEGACY', 'STRIPE_KEY']);
+  assert.deepEqual(Object.keys(ok.secrets).sort(), ['GITHUB_TOKEN', 'LEGACY', 'MANAGED', 'STRIPE_KEY']);
 
   const bad: unknown[] = [
     { version: 2, secrets: {} },
@@ -82,7 +83,7 @@ test('an unreadable vault is reported as a file error and never as a crash', asy
   try {
     writeFileSync(vaultFilePath(dir), '{"version":1,"secrets":{"A":{"source":"plain"}}}');
     const state = await createVaultRuntime({ dir, env: {}, readWindows: async () => new Map() }).state();
-    assert.match(state.fileError ?? '', /not a valid env, dpapi or credman reference/);
+    assert.match(state.fileError ?? '', /not a valid env, dpapi, credman or systemd reference/);
     assert.deepEqual(state.values, []);
   } finally {
     rmSync(dir, { recursive: true, force: true });

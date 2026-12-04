@@ -3,12 +3,12 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeCredman, deleteCredman, protectDpapi } from './windows.ts';
 import { MIN_SECRET_LENGTH } from './redact.ts';
-import { credmanTarget, loadVault, saveVault, SECRET_NAME, type SourceRef, vaultDirectory, vaultFilePath, withSecret, withoutSecret } from './store.ts';
+import { credmanTarget, loadVault, saveVault, SECRET_NAME, SYSTEMD_CREDENTIAL, type SourceRef, vaultDirectory, vaultFilePath, withSecret, withoutSecret } from './store.ts';
 import { resolveState } from './state.ts';
 
 const USAGE = `usage:
   vault add NAME [--source dpapi|credman] [--replace]   prompt for the value (hidden), store it
-  vault link NAME --env VARIABLE                         read NAME from an environment variable of Pi
+  vault link NAME (--env VARIABLE|--systemd ID) [--replace]   register a reference, not a value
   vault list                                             names and sources, no values
   vault check [NAME]                                     whether each value resolves, no values
   vault remove NAME                                      forget NAME (deletes a Credential Manager entry)
@@ -68,13 +68,19 @@ async function add(args: readonly string[], io: { readonly out: (line: string) =
 
 async function link(args: readonly string[], io: { readonly out: (line: string) => void }): Promise<number> {
   const name = nameArgument(args);
-  const variable = optionValue(args, '--env');
-  if (!variable || !/^[A-Za-z_][A-Za-z0-9_]{0,255}$/.test(variable)) throw new Error('usage: vault link NAME --env VARIABLE');
+  const [, source, locator, replace, ...extra] = args;
+  let ref: SourceRef;
+  if (extra.length > 0 || (replace !== undefined && replace !== '--replace') || !locator) {
+    throw new Error('usage: vault link NAME (--env VARIABLE|--systemd ID) [--replace]');
+  }
+  if (source === '--env' && /^[A-Za-z_][A-Za-z0-9_]{0,255}$/.test(locator)) ref = { source: 'env', variable: locator };
+  else if (source === '--systemd' && SYSTEMD_CREDENTIAL.test(locator)) ref = { source: 'systemd', credential: locator };
+  else throw new Error('usage: vault link NAME (--env VARIABLE|--systemd ID) [--replace]');
   const dir = vaultDirectory();
   const loaded = await loadVault(dir);
   if (loaded.file.secrets[name] && !args.includes('--replace')) throw new Error(`${name} already exists; pass --replace to overwrite it`);
-  await saveVault(dir, withSecret(loaded.file, name, { source: 'env', variable }));
-  io.out(`${name} linked to the environment variable ${variable}.`);
+  await saveVault(dir, withSecret(loaded.file, name, ref));
+  io.out(ref.source === 'env' ? `${name} linked to the environment variable ${ref.variable}.` : `${name} linked to a systemd credential.`);
   return 0;
 }
 

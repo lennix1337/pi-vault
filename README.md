@@ -33,6 +33,7 @@ Masked token shapes: `sk_live_`, `rk_live_`, `whsec_`, GitHub tokens (`ghp_`, `g
 | `dpapi` (Windows) | hex blob | encrypted by DPAPI for the current Windows user |
 | `credman` (Windows) | Credential Manager target `pi-vault:NAME` | Windows Credential Manager, generic credential |
 | `env` (any OS) | name of an environment variable of the Pi process | that variable |
+| `systemd` (Linux) | credential ID | the service's systemd credential directory |
 
 Values are decrypted in memory when Pi starts and again when `vault.json` changes on disk. Nothing writes them anywhere else.
 
@@ -55,6 +56,18 @@ npm run vault -- remove NAME      # forgets NAME (deletes a Credential Manager e
 - `add` refuses an existing name unless you pass `--replace`.
 - A Credential Manager value is limited to 2048 bytes.
 - Rotate a key at its provider after any exposure, and then run `add ... --replace`.
+
+## Linux services: link a managed credential
+
+Provision a service-specific credential through your secret manager and systemd `LoadCredentialEncrypted=`. Use a dedicated service account, and do not expose that account to unrelated shell sessions. The service configuration and `vault.json` contain identifiers, not the value. This integration does not fetch, export or copy production credentials.
+
+```
+npm run vault -- link IMAGE_API_KEY --systemd image_api_key
+```
+
+Register the reference in the same vault directory used by the service. `vault check IMAGE_API_KEY` reports readiness when run inside the provisioned service context. The vault accepts a private regular file of up to 4096 bytes with UTF-8 text and no NUL bytes. Store the exact value without a trailing newline. Restart the service after rotation so systemd and Pi read the new value.
+
+A command running as the service account can read its credential files directly; this is not isolation from arbitrary shell execution as that account. Keep production credentials out of a general-purpose agent service. Use a scoped test credential or a separate service that exposes only the approved operation.
 
 ## The model's view of a run
 
