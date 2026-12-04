@@ -59,15 +59,23 @@ npm run vault -- remove NAME      # forgets NAME (deletes a Credential Manager e
 
 ## Linux services: link a managed credential
 
-Provision a service-specific credential through your secret manager and systemd `LoadCredentialEncrypted=`. Use a user service under a dedicated account with no unrelated shell sessions. The service configuration and `vault.json` contain identifiers, not the value. This integration does not fetch, export or copy production credentials.
+Provision a service-specific credential through your secret manager and systemd `LoadCredentialEncrypted=`. Use a dedicated service account with no unrelated shell sessions. The service configuration and `vault.json` contain identifiers, not the value.
 
 ```
 npm run vault -- link IMAGE_API_KEY --systemd image_api_key
 ```
 
-Register the reference in the same vault directory used by the service. `vault check IMAGE_API_KEY` reports readiness when run inside the provisioned service context. The vault accepts a private regular file of up to 4096 bytes with UTF-8 text and no NUL bytes. It fails closed on group permission bits, including ACL masks used by some system services. It accepts IDs of up to 128 ASCII characters: letters, digits, `_`, `.`, `+` and `-`, starting with a letter, digit or `_`. Store the exact value without a trailing newline. Restart the service after rotation so systemd and Pi read the new value.
+Register the reference in the same vault directory used by the service. `vault check IMAGE_API_KEY` reports readiness when run inside the provisioned service context. The vault accepts a private regular file of up to 4096 bytes with UTF-8 text and no NUL bytes. It rejects broad access. For root-owned credentials delivered by a system unit, it accepts the read-only ACL that grants access only to the service UID and root. This check requires `/usr/bin/python3`; if the ACL cannot be verified, the vault refuses the credential. It accepts IDs of up to 128 ASCII characters: letters, digits, `_`, `.`, `+` and `-`, starting with a letter, digit or `_`. Store the exact value without a trailing newline. Restart the service after rotation so systemd and Pi read the new value.
 
 A command running as the service account can read its credential files directly; this is not isolation from arbitrary shell execution as that account. Keep production credentials out of a general-purpose agent service. Use a scoped test credential or a separate service that exposes only the approved operation.
+
+### Automated provisioning to an isolated Linux service
+
+`node /opt/pi-vault/src/provision-systemd.ts image_api_key /etc/credstore.encrypted/image_api_key` is a receiver for a trusted provisioning job, not a Pi tool. It takes one UTF-8 value followed by a single LF on stdin, encrypts it with the destination host's systemd key, and atomically replaces the encrypted file. Invalid inputs and encryption failures leave the previous file intact. It emits only status, never the input or the encryption tool's diagnostics.
+
+- Install the receiver and its dependencies under an administrator-owned path. Allow only the provisioning identity to run the fixed command with access to the systemd host key. Fix the credential ID and output path in the administrator's configuration; keep the output directory private and outside the agent's write access.
+- Have the secret manager or a source-host job deliver the value directly over an authenticated encrypted channel. For SSH, pin the destination host key, use a dedicated client key, and restrict that key on the receiver to the exact command: no shell, PTY, forwarding, or caller-supplied arguments. Bound the session duration. Do not pipe through Pi, record session input, or enable shell tracing.
+- Load the encrypted file with `LoadCredentialEncrypted=image_api_key:/etc/credstore.encrypted/image_api_key` on the isolated consumer service. Restart that consumer only after a successful rotation. Do not attach the credential to the general Pi service. The agent may invoke the consumer's approved operation, not read the credential or call an arbitrary command under the consumer's account.
 
 ## The model's view of a run
 
