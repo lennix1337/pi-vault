@@ -34,7 +34,7 @@ test('provisions and rotates a protected credential without storing the input', 
 test('rejects invalid or incomplete input and retains the previous encrypted credential', { skip: process.platform !== 'linux' }, async t => {
   const output = await fixture(t);
   await provisionCredential(id, output, Readable.from([Buffer.from(`${value}\n`)]), async () => sealed);
-  for (const frame of [value, `${value}\nextra`, 'short\n', `${value}\0\n`, `${'x'.repeat(4097)}\n`, Buffer.from([0xff, ...Buffer.from(`${value}\n`)])]) {
+  for (const frame of [value, `${value}\nextra`, 'short\n', '\u20ac\u20ac\u20ac\n', `${value}\0\n`, `${'x'.repeat(4097)}\n`, Buffer.from([0xff, ...Buffer.from(`${value}\n`)])]) {
     await assert.rejects(provisionCredential(id, output, Readable.from([Buffer.from(frame)]), async () => sealed), /invalid credential input/);
   }
   await assert.rejects(provisionCredential('../escape', output, Readable.from([]), async () => sealed), /invalid provisioning target/);

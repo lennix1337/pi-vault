@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { MIN_SECRET_LENGTH } from './redact.ts';
 import { SYSTEMD_CREDENTIAL } from './store.ts';
 
 const MAX_BYTES = 4096;
@@ -26,8 +27,9 @@ async function readFrame(source: AsyncIterable<Buffer>, bytes: Buffer): Promise<
       size += chunk.length;
     }
     const value = bytes.subarray(0, size - 1);
-    if (size < 9 || bytes[size - 1] !== 10 || value.includes(10) || value.includes(13) || value.includes(0)) throw new Error();
-    new TextDecoder('utf-8', { fatal: true }).decode(value);
+    if (size < 2 || bytes[size - 1] !== 10 || value.includes(10) || value.includes(13) || value.includes(0)) throw new Error();
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(value);
+    if (text.length < MIN_SECRET_LENGTH) throw new Error();
     return value;
   } catch {
     throw new Error('invalid credential input');
