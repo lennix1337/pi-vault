@@ -2,6 +2,7 @@
 import { stat } from 'node:fs/promises';
 import { MIN_SECRET_LENGTH, type KnownSecret } from './redact.ts';
 import { loadVault, type SourceKind, type VaultFile, vaultFilePath } from './store.ts';
+import { readSystemdCredential } from './systemd.ts';
 import { readWindowsSecrets, type WindowsReadRequest, type WindowsReadResult } from './windows.ts';
 
 export type UnavailableCode = 'missing' | 'too_short' | 'decrypt' | 'unsupported' | 'unavailable';
@@ -35,6 +36,11 @@ export async function resolveState(file: VaultFile, env: NodeJS.ProcessEnv, read
     if (ref.source === 'env') {
       entries.push({ name, source: 'env', variable: ref.variable });
       accept(name, env[ref.variable], unavailable, values, 'too_short');
+    } else if (ref.source === 'systemd') {
+      entries.push({ name, source: 'systemd' });
+      const result = await readSystemdCredential(env.CREDENTIALS_DIRECTORY, ref.credential);
+      if ('code' in result) unavailable.set(name, result.code);
+      else accept(name, result.value, unavailable, values, 'too_short');
     } else if (ref.source === 'dpapi') {
       entries.push({ name, source: 'dpapi' });
       windowsRequests.push({ name, source: 'dpapi', locator: ref.blob });
@@ -44,22 +50,24 @@ export async function resolveState(file: VaultFile, env: NodeJS.ProcessEnv, read
     }
   }
 
-  if (windowsRequests.length > 0) {
-    let results: Map<string, WindowsReadResult>;
-    try {
-      results = await readWindows(windowsRequests);
-    } catch {
-      results = new Map(windowsRequests.map(request => [request.name, { ok: false, code: 'unsupported' } as const]));
-    }
-    for (const request of windowsRequests) {
-      const result = results.get(request.name);
-      if (!result) unavailable.set(request.name, 'unavailable');
-      else if (result.ok) accept(request.name, result.value, unavailable, values, 'too_short');
-      else unavailable.set(request.name, result.code);
-    }
-  }
-
+  if (windowsRequests.length > 0) await resolveWindows(windowsRequests, readWindows, unavailable, values);
   return { entries: entries.sort((a, b) => a.name.localeCompare(b.name)), values, unavailable };
+}
+
+async function resolveWindows(requests: readonly WindowsReadRequest[], readWindows: WindowsReader, unavailable: Map<string, UnavailableCode>, values: KnownSecret[]): Promise<void> {
+  let results: Map<string, WindowsReadResult>;
+  try {
+    results = await readWindows(requests);
+  } catch {
+    for (const { name } of requests) unavailable.set(name, 'unsupported');
+    return;
+  }
+  for (const { name } of requests) {
+    const result = results.get(name);
+    if (!result) unavailable.set(name, 'unavailable');
+    else if (result.ok) accept(name, result.value, unavailable, values, 'too_short');
+    else unavailable.set(name, result.code);
+  }
 }
 
 function accept(name: string, value: string | undefined, unavailable: Map<string, UnavailableCode>, values: KnownSecret[], shortCode: UnavailableCode): void {

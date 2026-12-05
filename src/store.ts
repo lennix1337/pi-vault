@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 export type SourceRef =
   | { readonly source: 'env'; readonly variable: string }
+  | { readonly source: 'systemd'; readonly credential: string }
   | { readonly source: 'dpapi'; readonly blob: string }
   | { readonly source: 'credman'; readonly target: string };
 
@@ -17,6 +18,7 @@ export interface VaultFile {
 }
 
 export const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+export const SYSTEMD_CREDENTIAL = /^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,127}$/;
 const ENV_VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,255}$/;
 const MAX_BLOB_HEX = 64 * 1024;
 const CREDMAN_TARGET = /^[\x21-\x7e]{1,256}$/;
@@ -60,7 +62,10 @@ function parseSourceRef(name: string, entry: unknown): SourceRef {
   if (entry.source === 'credman' && hasOnly(entry, ['source', 'target']) && typeof entry.target === 'string' && CREDMAN_TARGET.test(entry.target)) {
     return { source: 'credman', target: entry.target };
   }
-  throw new Error(`vault.json entry ${name} is not a valid env, dpapi or credman reference`);
+  if (entry.source === 'systemd' && hasOnly(entry, ['source', 'credential']) && typeof entry.credential === 'string' && SYSTEMD_CREDENTIAL.test(entry.credential)) {
+    return { source: 'systemd', credential: entry.credential };
+  }
+  throw new Error(`vault.json entry ${name} is not a valid env, dpapi, credman or systemd reference`);
 }
 
 export interface LoadedVault {
