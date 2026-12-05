@@ -24,8 +24,8 @@ vault_run  command: curl -s -u "{{secret:STRIPE_KEY}}:" https://api.stripe.com/v
 - Never type, paste, print or write a secret value. A command or tool argument that contains a stored value or a live-token shape (`sk_live_`, `rk_live_`, `ghp_`, `xox*`, `AKIA`, JWT) is refused before it runs.
 - A masked `[REDACTED:...]` in a result means a secret was present and hidden. Do not try to reconstruct it.
 - If a result is refused, read the reason: it names the secret or the shape, never the value. Use `vault_list` to check the name.
-- A secret that is `unavailable` cannot be used. Ask the operator to add or fix it; do not ask him for the value in chat.
-- Adding a secret is the operator's job, in his own terminal (`npm run vault -- add NAME`). Never ask for a value in a tool argument or in the conversation.
+- A secret that is `unavailable` cannot be used. Check which provider owns it and whether its approved provisioning route is configured. Do not ask for the value in chat.
+- Manual entry (`npm run vault -- add NAME`) uses the operator's hidden terminal prompt. For automated Linux provisioning, use the administrator-configured receiver described in the README, outside Pi, with a fixed credential ID and isolated consumer. Never read the value into Pi or attach a production credential to a general shell account.
 
 ## When a value has already leaked
 

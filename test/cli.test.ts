@@ -47,6 +47,19 @@ test('the CLI keeps its contract: usage errors exit 2, a bad name is refused, no
     assert.equal(ready.out[0], 'STRIPE_KEY\tenv\tready');
     assert.equal(ready.out.join('\n').includes('FAKE-CLI-VALUE'), false);
 
+    assert.equal(await main(['link', 'STRIPE_KEY', '--replace', '--env', 'PI_TEST_CLI_OTHER'], capture().io), 0);
+    assert.match(readFileSync(join(dir, 'vault.json'), 'utf8'), /"variable": "PI_TEST_CLI_OTHER"/);
+    assert.equal(await main(['link', 'STRIPE_KEY', '--env', 'PI_TEST_CLI_STRIPE', '--replace'], capture().io), 0);
+    assert.match(readFileSync(join(dir, 'vault.json'), 'utf8'), /"variable": "PI_TEST_CLI_STRIPE"/);
+
+    const invalidCredential = capture();
+    assert.equal(await main(['link', 'IMAGE_KEY', '--systemd', '../outside'], invalidCredential.io), 1);
+    assert.equal(await main(['link', 'IMAGE_KEY', '--systemd', 'image_key', 'unexpected'], invalidCredential.io), 1);
+    const managed = capture();
+    assert.equal(await main(['link', 'IMAGE_KEY', '--systemd', 'image_key'], managed.io), 0);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'vault.json'), 'utf8')).secrets.IMAGE_KEY, { source: 'systemd', credential: 'image_key' });
+    assert.equal(await main(['link', 'IMAGE_KEY', '--systemd', 'other_key'], capture().io), 1);
+
     const removed = capture();
     assert.equal(await main(['remove', 'STRIPE_KEY'], removed.io), 0);
     assert.equal(await main(['remove', 'STRIPE_KEY'], capture().io), 1, 'removing twice is an error');
