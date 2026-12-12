@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync, utimesSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -58,6 +58,16 @@ test('save and load round-trip; a missing file is an empty vault; writes leave n
     assert.deepEqual(readdirSync(dir).sort(), ['vault.json']);
     await saveVault(dir, withoutSecret(file, 'STRIPE_KEY'));
     assert.deepEqual((await loadVault(dir)).file.secrets, {});
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the vault file is private to its owner', { skip: process.platform === 'win32' && 'POSIX modes only' }, async () => {
+  const dir = tempDir();
+  try {
+    await saveVault(dir, withSecret(EMPTY_VAULT, 'STRIPE_KEY', { source: 'dpapi', blob: 'abcdef' }));
+    assert.equal(statSync(vaultFilePath(dir)).mode & 0o777, 0o600);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
