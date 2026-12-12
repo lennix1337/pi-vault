@@ -14,6 +14,12 @@ test('off Windows the native stores are unavailable and say so, never returning 
   await assert.rejects(writeCredman('pi-vault:X', 'FAKE-PLATFORM-VALUE'), /only on Windows/);
 });
 
+test('off Windows deleting a Credential Manager entry is refused, and an empty read request needs no PowerShell', async () => {
+  if (isWindows) return;
+  await assert.rejects(deleteCredman('pi-vault:X'), /only on Windows/);
+  assert.equal((await readWindowsSecrets([])).size, 0);
+});
+
 test('DPAPI: the stored blob is not the plaintext, and it decrypts back to the exact value, including non-ASCII', { skip: !isWindows && 'Windows only' }, async () => {
   const value = 'FAKE-DPAPI-Çãé-0003 \u2603 line2';
   const blob = await protectDpapi(value);
