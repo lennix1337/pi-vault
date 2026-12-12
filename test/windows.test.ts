@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { deleteCredman, protectDpapi, readWindowsSecrets, writeCredman } from '../src/windows.ts';
 
@@ -14,10 +16,19 @@ test('off Windows the native stores are unavailable and say so, never returning 
   await assert.rejects(writeCredman('pi-vault:X', 'FAKE-PLATFORM-VALUE'), /only on Windows/);
 });
 
-test('off Windows deleting a Credential Manager entry is refused, and an empty read request needs no PowerShell', async () => {
+test('off Windows deleting a Credential Manager entry is refused', async () => {
   if (isWindows) return;
   await assert.rejects(deleteCredman('pi-vault:X'), /only on Windows/);
-  assert.equal((await readWindowsSecrets([])).size, 0);
+});
+
+test('an empty read request resolves to an empty map even when PowerShell cannot start', async () => {
+  const saved = process.env.SystemRoot;
+  process.env.SystemRoot = join(tmpdir(), `pi-vault-no-powershell-${randomUUID()}`);
+  try {
+    assert.equal((await readWindowsSecrets([])).size, 0);
+  } finally {
+    if (saved === undefined) delete process.env.SystemRoot; else process.env.SystemRoot = saved;
+  }
 });
 
 test('DPAPI: the stored blob is not the plaintext, and it decrypts back to the exact value, including non-ASCII', { skip: !isWindows && 'Windows only' }, async () => {
