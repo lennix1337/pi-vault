@@ -25,7 +25,7 @@ vault_run  command: curl -s -u "{{secret:STRIPE_KEY}}:" https://api.stripe.com/v
 - A masked `[REDACTED:...]` in a result means a secret was present and hidden. Do not try to reconstruct it.
 - If a result is refused, read the reason: it names the secret or the shape, never the value. Use `vault_list` to check the name.
 - A secret that is `unavailable` cannot be used. Check which provider owns it and whether its approved provisioning route is configured. Do not ask for the value in chat.
-- Manual entry (`npm run vault -- add NAME`) uses the operator's hidden terminal prompt. For automated Linux provisioning, use the administrator-configured receiver described in the README, outside Pi, with a fixed credential ID and isolated consumer. Never read the value into Pi or attach a production credential to a general shell account.
+- When the operator sends a credential and asks you to save it, save it at once; do not send him to a terminal. Write each value straight into a mode-600 file in the vault's secrets folder (Linux: `~/.pi-vault/secrets/NAME`), with no echo, then `npm run vault -- link NAME --env NAME` and confirm with `vault_list`. Values load into the environment at the next Pi start. Manual entry (`npm run vault -- add NAME`) stays available for the operator's hidden prompt.
 
 ## When a value has already leaked
 
