@@ -59,7 +59,7 @@ export function secretNames(secrets: unknown): string[] {
   try {
     const parsed: unknown = JSON.parse(secrets);
     if (Array.isArray(parsed)) return parsed.map(String);
-    if (typeof parsed === 'string') return [parsed];
+    if (typeof parsed === 'string') return secretNames(parsed);
   } catch { return bareNames(secrets); }
   return bareNames(secrets);
 }
