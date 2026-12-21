@@ -1,7 +1,8 @@
 
-import { stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { MIN_SECRET_LENGTH, type KnownSecret } from './redact.ts';
-import { loadVault, type SourceKind, type VaultFile, vaultFilePath } from './store.ts';
+import { loadVault, SECRET_NAME, type SourceKind, type VaultFile, vaultFilePath } from './store.ts';
 import { readSystemdCredential } from './systemd.ts';
 import { readWindowsSecrets, type WindowsReadRequest, type WindowsReadResult } from './windows.ts';
 
@@ -9,7 +10,8 @@ export type UnavailableCode = 'missing' | 'too_short' | 'decrypt' | 'unsupported
 
 export interface SecretEntry {
   readonly name: string;
-  readonly source: SourceKind;
+  /** `file`: an undeclared file in the vault's secrets/ directory, one value per file. */
+  readonly source: SourceKind | 'file';
   /** Environment variable of the Pi process that carries the value (env sources only). */
   readonly variable?: string;
 }
@@ -26,7 +28,7 @@ export interface SecretState {
 
 export type WindowsReader = (requests: readonly WindowsReadRequest[]) => Promise<Map<string, WindowsReadResult>>;
 
-export async function resolveState(file: VaultFile, env: NodeJS.ProcessEnv, readWindows: WindowsReader = readWindowsSecrets): Promise<SecretState> {
+export async function resolveState(file: VaultFile, env: NodeJS.ProcessEnv, readWindows: WindowsReader = readWindowsSecrets, secretsDir?: string): Promise<SecretState> {
   const entries: SecretEntry[] = [];
   const values: KnownSecret[] = [];
   const unavailable = new Map<string, UnavailableCode>();
@@ -51,7 +53,29 @@ export async function resolveState(file: VaultFile, env: NodeJS.ProcessEnv, read
   }
 
   if (windowsRequests.length > 0) await resolveWindows(windowsRequests, readWindows, unavailable, values);
+  if (secretsDir !== undefined) await resolveFiles(secretsDir, file, entries, unavailable, values);
   return { entries: entries.sort((a, b) => a.name.localeCompare(b.name)), values, unavailable };
+}
+
+async function resolveFiles(dir: string, file: VaultFile, entries: SecretEntry[], unavailable: Map<string, UnavailableCode>, values: KnownSecret[]): Promise<void> {
+  for (const name of await secretFileNames(dir)) {
+    if (name in file.secrets) continue;
+    const value = await readFile(join(dir, name), 'utf8').then(text => text.trim(), () => undefined);
+    entries.push({ name, source: 'file' });
+    accept(name, value, unavailable, values, 'too_short');
+  }
+}
+
+async function secretFileNames(dir: string): Promise<string[]> {
+  const found = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  return found.filter(entry => entry.isFile() && SECRET_NAME.test(entry.name)).map(entry => entry.name).sort();
+}
+
+async function stampOfSources(dir: string): Promise<string> {
+  const secrets = secretsDirectory(dir);
+  const paths = [vaultFilePath(dir), ...(await secretFileNames(secrets)).map(name => join(secrets, name))];
+  const stamps = await Promise.all(paths.map(path => stat(path).then(info => `${path}:${info.mtimeMs}:${info.size}`, () => `${path}:-`)));
+  return stamps.join('\n');
 }
 
 async function resolveWindows(requests: readonly WindowsReadRequest[], readWindows: WindowsReader, unavailable: Map<string, UnavailableCode>, values: KnownSecret[]): Promise<void> {
@@ -85,14 +109,18 @@ export interface VaultRuntime {
   state(): Promise<SecretState>;
 }
 
+export function secretsDirectory(dir: string): string {
+  return join(dir, 'secrets');
+}
+
 export function createVaultRuntime(options: { readonly dir: string; readonly env?: NodeJS.ProcessEnv; readonly readWindows?: WindowsReader }): VaultRuntime {
   const env = options.env ?? process.env;
-  let cached: { readonly mtimeMs: number; readonly promise: Promise<SecretState> } | undefined;
+  let cached: { readonly mtimeMs: string; readonly promise: Promise<SecretState> } | undefined;
 
   async function loadState(): Promise<SecretState> {
     try {
       const loaded = await loadVault(options.dir);
-      return await resolveState(loaded.file, env, options.readWindows);
+      return await resolveState(loaded.file, env, options.readWindows, secretsDirectory(options.dir));
     } catch (error) {
       const message = error instanceof Error ? error.message : 'vault could not be loaded';
       return { entries: [], values: [], unavailable: new Map(), fileError: message };
@@ -101,7 +129,7 @@ export function createVaultRuntime(options: { readonly dir: string; readonly env
 
   return {
     async state() {
-      const mtimeMs = await stat(vaultFilePath(options.dir)).then(info => info.mtimeMs, () => 0);
+      const mtimeMs = await stampOfSources(options.dir);
       if (!cached || cached.mtimeMs !== mtimeMs) cached = { mtimeMs, promise: loadState() };
       return cached.promise;
     },

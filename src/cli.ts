@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { writeCredman, deleteCredman, protectDpapi } from './windows.ts';
 import { MIN_SECRET_LENGTH } from './redact.ts';
 import { credmanTarget, loadVault, saveVault, SECRET_NAME, SYSTEMD_CREDENTIAL, type SourceRef, vaultDirectory, vaultFilePath, withSecret, withoutSecret } from './store.ts';
-import { resolveState } from './state.ts';
+import { resolveState, secretsDirectory } from './state.ts';
 
 const USAGE = `usage:
   vault add NAME [--source dpapi|credman] [--replace]   prompt for the value (hidden), store it
@@ -95,10 +95,11 @@ async function list(io: { readonly out: (line: string) => void }): Promise<numbe
 }
 
 async function check(args: readonly string[], io: { readonly out: (line: string) => void }): Promise<number> {
-  const loaded = await loadVault(vaultDirectory());
-  const state = await resolveState(loaded.file, process.env);
+  const dir = vaultDirectory();
+  const loaded = await loadVault(dir);
+  const state = await resolveState(loaded.file, process.env, undefined, secretsDirectory(dir));
   const only = args[0];
-  if (only !== undefined && !(only in loaded.file.secrets)) throw new Error(`${only} is not stored`);
+  if (only !== undefined && !state.entries.some(entry => entry.name === only)) throw new Error(`${only} is not stored`);
   let failures = 0;
   for (const entry of state.entries) {
     if (only !== undefined && entry.name !== only) continue;
