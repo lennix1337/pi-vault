@@ -46,3 +46,19 @@ test('a reader failure leaves Windows secrets unavailable instead of failing the
   assert.equal(state.values.length, 0);
   assert.equal(state.unavailable.get('DP'), 'unsupported');
 });
+
+test('undeclared files in the secrets directory are listed and injectable; declared names keep their own source', async () => {
+  const { mkdtemp, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'pi-vault-files-'));
+  await writeFile(join(dir, 'SHOP_PASSWORD'), 'FAKE-FILE-VALUE-0003\n');
+  await writeFile(join(dir, 'TINY'), 'ab');
+  await writeFile(join(dir, 'GOOD'), 'FAKE-SHADOWED-0004');
+  await writeFile(join(dir, 'not a name'), 'FAKE-IGNORED-0005');
+  const file = vault({ GOOD: { source: 'env', variable: 'PI_TEST_GOOD' } });
+  const state = await resolveState(file, { PI_TEST_GOOD: 'FAKE-ENV-VALUE-0001' }, async () => new Map(), dir);
+  assert.deepEqual(state.entries.map(entry => [entry.name, entry.source]), [['GOOD', 'env'], ['SHOP_PASSWORD', 'file'], ['TINY', 'file']]);
+  assert.deepEqual(state.values, [{ name: 'GOOD', value: 'FAKE-ENV-VALUE-0001' }, { name: 'SHOP_PASSWORD', value: 'FAKE-FILE-VALUE-0003' }]);
+  assert.equal(state.unavailable.get('TINY'), 'too_short');
+});
