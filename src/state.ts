@@ -58,13 +58,24 @@ export async function resolveState(file: VaultFile, env: NodeJS.ProcessEnv, read
 }
 
 async function resolveFiles(dir: string, file: VaultFile, entries: SecretEntry[], unavailable: Map<string, UnavailableCode>, values: KnownSecret[]): Promise<void> {
-  const names = await readdir(dir).catch(() => [] as string[]);
-  for (const name of names) {
-    if (!SECRET_NAME.test(name) || name in file.secrets) continue;
+  for (const name of await secretFileNames(dir)) {
+    if (name in file.secrets) continue;
     const value = await readFile(join(dir, name), 'utf8').then(text => text.trim(), () => undefined);
     entries.push({ name, source: 'file' });
     accept(name, value, unavailable, values, 'too_short');
   }
+}
+
+async function secretFileNames(dir: string): Promise<string[]> {
+  const found = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  return found.filter(entry => entry.isFile() && SECRET_NAME.test(entry.name)).map(entry => entry.name).sort();
+}
+
+async function stampOfSources(dir: string): Promise<string> {
+  const secrets = secretsDirectory(dir);
+  const paths = [vaultFilePath(dir), ...(await secretFileNames(secrets)).map(name => join(secrets, name))];
+  const stamps = await Promise.all(paths.map(path => stat(path).then(info => `${path}:${info.mtimeMs}:${info.size}`, () => `${path}:-`)));
+  return stamps.join('\n');
 }
 
 async function resolveWindows(requests: readonly WindowsReadRequest[], readWindows: WindowsReader, unavailable: Map<string, UnavailableCode>, values: KnownSecret[]): Promise<void> {
@@ -118,7 +129,7 @@ export function createVaultRuntime(options: { readonly dir: string; readonly env
 
   return {
     async state() {
-      const mtimeMs = (await Promise.all([vaultFilePath(options.dir), secretsDirectory(options.dir)].map(path => stat(path).then(info => String(info.mtimeMs), () => '0')))).join('/');
+      const mtimeMs = await stampOfSources(options.dir);
       if (!cached || cached.mtimeMs !== mtimeMs) cached = { mtimeMs, promise: loadState() };
       return cached.promise;
     },
