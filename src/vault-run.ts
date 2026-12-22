@@ -54,11 +54,11 @@ export function describeLeaks(labels: readonly string[]): string {
 
 /** Some model hosts send the array argument as its JSON text ('["A"]') or a bare name; read both as the list they mean. */
 export function secretNames(secrets: unknown): string[] {
-  if (Array.isArray(secrets)) return secrets.map(String);
+  if (Array.isArray(secrets)) return secrets.flatMap(secretNames);
   if (typeof secrets !== 'string' || secrets.trim() === '') return [];
   try {
     const parsed: unknown = JSON.parse(secrets);
-    if (Array.isArray(parsed)) return parsed.map(String);
+    if (Array.isArray(parsed)) return parsed.flatMap(secretNames);
     if (typeof parsed === 'string') return secretNames(parsed);
   } catch { return bareNames(secrets); }
   return bareNames(secrets);
