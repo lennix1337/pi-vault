@@ -180,6 +180,8 @@ test('secrets sent as JSON text or a bare name inject like the array they mean',
   assert.deepEqual(secretNames('"STRIPE_KEY"'), ['STRIPE_KEY']);
   assert.deepEqual(secretNames(JSON.stringify('["STRIPE_KEY"]')), ['STRIPE_KEY']);
   assert.deepEqual(secretNames('STRIPE_KEY, OTHER_KEY'), ['STRIPE_KEY', 'OTHER_KEY']);
+  assert.deepEqual(secretNames(['["STRIPE_KEY"]']), ['STRIPE_KEY']);
+  assert.deepEqual(secretNames(['"STRIPE_KEY"', 'OTHER_KEY']), ['STRIPE_KEY', 'OTHER_KEY']);
   const state = await stateWith();
   const report = await runVault({ command: 'echo "len=${#STRIPE_KEY}"', secrets: '["STRIPE_KEY"]' as unknown as string[] }, { cwd, state });
   assert.equal(report.status, 'ok', JSON.stringify(report));
