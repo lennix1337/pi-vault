@@ -18,10 +18,12 @@ export default function extension(pi: ExtensionAPI, options: { readonly runtime?
     const state = await runtime.state();
     const leaks = argumentLeaks(event.input, state);
     if (leaks.length > 0) return { block: true, reason: describeLeaks(leaks) };
-    if (isToolCallEventType('bash', event) && typeof event.input.command === 'string') {
-      event.input.command = scrubPrefix('bash', state) + event.input.command;
-    } else if (event.toolName === 'powershell' && typeof event.input.command === 'string') {
-      event.input.command = scrubPrefix('powershell', state) + event.input.command;
+    const shell = isToolCallEventType('bash', event) ? 'bash' : event.toolName === 'powershell' ? 'powershell' : undefined;
+    const input = event.input as { command?: unknown };
+    if (shell && typeof input.command === 'string') {
+      const prefix = scrubPrefix(shell, state);
+      input.command = prefix + input.command;
+      if (prefix) pi.events.emit('vault:scrub-prefix', prefix);
     }
     return undefined;
   });

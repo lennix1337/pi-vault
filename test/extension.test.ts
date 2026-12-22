@@ -16,9 +16,11 @@ type Handler = (event: any, ctx?: any) => Promise<any> | any;
 async function harness() {
   const handlers = new Map<string, Handler[]>();
   const tools = new Map<string, any>();
+  const emitted: [string, unknown][] = [];
   const pi = {
     on(name: string, handler: Handler) { handlers.set(name, [...(handlers.get(name) ?? []), handler]); return () => undefined; },
     registerTool(definition: any) { tools.set(definition.name, definition); },
+    events: { emit(name: string, data: unknown) { emitted.push([name, data]); }, on() { return () => undefined; } },
   } as unknown as ExtensionAPI;
   const dir = mkdtempSync(join(tmpdir(), 'pi-vault-ext-'));
   const file = withSecret(EMPTY_VAULT, 'STRIPE_KEY', { source: 'env', variable: 'PI_TEST_EXT_STRIPE' });
@@ -30,7 +32,7 @@ async function harness() {
     for (const handler of handlers.get(name) ?? []) last = await handler(event, {});
     return last;
   };
-  return { tools, call, dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  return { tools, call, emitted, dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 test('the extension registers vault_run and vault_list and the three hooks', async () => {
@@ -58,12 +60,13 @@ test('tool_call refuses a literal stored value or a live token in any tool argum
 });
 
 test('tool_call lets placeholders through and prefixes bash commands so carrier variables are unset', async () => {
-  const { call, cleanup } = await harness();
+  const { call, emitted, cleanup } = await harness();
   try {
     const input = { command: 'echo "{{secret:STRIPE_KEY}}"' };
     const result = await call('tool_call', { type: 'tool_call', toolCallId: '3', toolName: 'bash', input });
     assert.equal(result, undefined);
     assert.equal(input.command, 'unset -v PI_TEST_EXT_STRIPE 2>/dev/null; echo "{{secret:STRIPE_KEY}}"');
+    assert.deepEqual(emitted, [['vault:scrub-prefix', 'unset -v PI_TEST_EXT_STRIPE 2>/dev/null; ']]);
   } finally {
     cleanup();
   }
