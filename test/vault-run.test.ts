@@ -49,7 +49,8 @@ test('a value encoded together with other text, as in a Basic authorization head
 
 test('a value is injected into one child process only, never into the Pi process or a later command', async () => {
   const state = await stateWith();
-  assert.equal(process.env.PI_TEST_STRIPE, undefined === process.env.PI_TEST_STRIPE ? undefined : process.env.PI_TEST_STRIPE);
+  const granted = await runVault({ command: 'echo "len=${#STRIPE_KEY}"', secrets: ['STRIPE_KEY'] }, { cwd, state });
+  assert.equal(granted.stdout.trim(), `len=${VALUE.length}`);
   const later = await runVault({ command: 'echo "len=${#STRIPE_KEY}"' }, { cwd, state });
   assert.equal(later.stdout.trim(), 'len=0');
   assert.equal(process.env.STRIPE_KEY, undefined);
