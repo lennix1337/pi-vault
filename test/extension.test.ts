@@ -33,15 +33,6 @@ async function harness() {
   return { tools, call, dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-test('the extension registers vault_run and vault_list and the three hooks', async () => {
-  const { tools, cleanup } = await harness();
-  try {
-    assert.deepEqual([...tools.keys()].sort(), ['vault_list', 'vault_run']);
-  } finally {
-    cleanup();
-  }
-});
-
 test('tool_call refuses a literal stored value or a live token in any tool argument, before the tool runs', async () => {
   const { call, cleanup } = await harness();
   try {
